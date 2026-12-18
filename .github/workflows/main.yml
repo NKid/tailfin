@@ -20,7 +20,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm run build -- --base=/tailfin/
+      - run: pnpm run build --base=/tailfin/
 
       - uses: actions/upload-artifact@v7
         with:
