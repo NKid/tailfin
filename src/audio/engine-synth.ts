@@ -115,12 +115,11 @@ export interface AudioGraph {
   readonly avionicsFanGain: GainNode;
   readonly brownBuffer: AudioBuffer;
   readonly pinkBuffer: AudioBuffer;
+  readonly whiteBuffer: AudioBuffer;
   readonly softClipCurve: Float32Array<ArrayBuffer>;
   readonly sources: AudioScheduledSourceNode[];
 }
 
-// Build the long loops while terrain loads. No source is connected or started
-// until the user gesture that unlocks the engine.
 export function prepareEngineAudio() {
   const AudioCtor = getAudioContextCtor();
   if (!AudioCtor) return null;
@@ -375,6 +374,7 @@ export function createAudioGraph(
       avionicsFanGain,
       brownBuffer,
       pinkBuffer,
+      whiteBuffer,
       softClipCurve,
       sources,
     };
@@ -470,14 +470,10 @@ export function disposeAudioGraph(g: AudioGraph): void {
   for (const src of g.sources) {
     try {
       src.stop();
-    } catch {
-      // Ignore already-stopped nodes
-    }
+    } catch {}
     try {
       src.disconnect();
-    } catch {
-      // Ignore already-disconnected nodes
-    }
+    } catch {}
   }
   try {
     g.output.disconnect();
@@ -485,8 +481,6 @@ export function disposeAudioGraph(g: AudioGraph): void {
     g.compressor.disconnect();
     g.isolationFilter.disconnect();
     g.cabinResonance.disconnect();
-  } catch {
-    // Ignore disconnect errors
-  }
+  } catch {}
   void g.ctx.close().catch(() => {});
 }

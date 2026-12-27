@@ -1,4 +1,3 @@
-/** Physical paint colors. The simulator and hangar use the same recipes. */
 export interface PaintScheme {
   readonly name: string;
   readonly base: string;
@@ -7,9 +6,88 @@ export interface PaintScheme {
   readonly trim: string;
   readonly foil: string;
   readonly motif: 'sweep' | 'ribbon' | 'chevron';
+  readonly markings?: { readonly [field in keyof Insignia]?: false };
 }
 
 export const LIVERIES = {
+  airbus: {
+    name: 'Airbus House',
+    markings: { airline: false },
+    base: '#f4f7fa',
+    shadow: '#00205b',
+    stripe: '#0057a8',
+    trim: '#00a6d6',
+    foil: '#d1e6f2',
+    motif: 'sweep',
+  },
+  'cathay-pacific': {
+    name: 'Cathay Pacific',
+    markings: { airline: false },
+    base: '#dceceb',
+    shadow: '#00645a',
+    stripe: '#198479',
+    trim: '#366866',
+    foil: '#dceceb',
+    motif: 'ribbon',
+  },
+  delta: {
+    name: 'Delta Air Lines',
+    markings: { airline: false },
+    base: '#10264b',
+    shadow: '#082246',
+    stripe: '#9f1735',
+    trim: '#e51937',
+    foil: '#f4f6f8',
+    motif: 'chevron',
+  },
+  lufthansa: {
+    name: 'Lufthansa',
+    markings: { airline: false },
+    base: '#f5f7f9',
+    shadow: '#06193c',
+    stripe: '#102d56',
+    trim: '#ffcc00',
+    foil: '#f5f7f9',
+    motif: 'sweep',
+  },
+  'qatar-airways': {
+    name: 'Qatar Airways',
+    markings: { airline: false },
+    base: '#f6f7f9',
+    shadow: '#cdd1d4',
+    stripe: '#aeb5bc',
+    trim: '#5c0931',
+    foil: '#f6f7f9',
+    motif: 'ribbon',
+  },
+  'turkish-airlines': {
+    name: 'Turkish Airlines',
+    markings: { airline: false },
+    base: '#f6f7f8',
+    shadow: '#c70a23',
+    stripe: '#e12132',
+    trim: '#142943',
+    foil: '#f6f7f8',
+    motif: 'chevron',
+  },
+  bourget: {
+    name: 'Le Bourget 1989',
+    base: '#e7e6e1',
+    shadow: '#1a2331',
+    stripe: '#8b211d',
+    trim: '#ac2a20',
+    foil: '#c39647',
+    motif: 'ribbon',
+  },
+  antonov: {
+    name: 'Antonov Airlines',
+    base: '#184284',
+    shadow: '#0d2958',
+    stripe: '#245ba1',
+    trim: '#f3bc1d',
+    foil: '#ffe789',
+    motif: 'sweep',
+  },
   ash: {
     name: 'Air Mobility',
     base: '#777f87',
@@ -73,6 +151,8 @@ export interface Insignia {
 export interface AircraftFinish extends Insignia {
   readonly livery: LiveryId;
 }
+
+export type VehicleFinish = AircraftFinish | { readonly livery: string };
 
 export const CREATOR: Insignia = {
   airline: { visible: true, text: 'FELIX YANG' },

@@ -15,7 +15,8 @@ import {
 } from './source-boundaries.mjs';
 
 const root = resolve(import.meta.dirname, '..');
-process.chdir(root);
+const sourceOnly = process.argv[2] === '--source-root';
+process.chdir(sourceOnly ? resolve(process.argv[3]) : root);
 const read = (file) => readFileSync(file, 'utf8');
 const files = (folder) =>
   readdirSync(folder, { recursive: true })
@@ -76,7 +77,9 @@ function checkImport(file, specifier, eager = false) {
     assert.equal(toModule, 'engine', file + ' pulls flight policy into the renderer');
   if (fromModule === 'config')
     assert(
-      ['contracts.ts', 'config'].includes(toModule),
+      ['contracts.ts', 'config'].includes(toModule) ||
+        (file === 'src/config/fleet.catalog.ts' &&
+          ['src/plugins/catalog.ts', 'src/riders/catalog.ts'].includes(to)),
       file + ' should depend only on data and contracts',
     );
   if (fromModule === 'world')
@@ -139,8 +142,8 @@ assert.deepEqual(
 );
 console.log('Checked ' + src.length + ' TypeScript files and their dependency boundaries.');
 
-// Blender entry points import sibling modules after adding studio/ to sys.path.
-// Ruff checks the syntax, but only the asset build would catch missing packages.
+if (sourceOnly) process.exit(0);
+
 for (const file of files('studio').filter((p) => p.endsWith('.py'))) {
   for (const [, module] of read(file).matchAll(/^\s*from _shared\.(\w+) import /gm)) {
     assert(
@@ -190,7 +193,6 @@ for (const link of checks[0]) {
 }
 assert.deepEqual(checks[1], checks[0], 'Keep README links and media consistent across languages');
 function verifyMotionPreview(data) {
-  // Partial, alpha-blended frames left block artifacts on moving clouds.
   const u24 = (offset) => data.readUIntLE(offset, 3);
   assert.equal(data.toString('ascii', 12, 16), 'VP8X');
   const width = u24(24);

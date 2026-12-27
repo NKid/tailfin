@@ -71,7 +71,6 @@ try {
     }
   };
   await size(1440, 700);
-  // Pin initial copy only in this disposable profile, regardless of the host OS.
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
     source: `if(location.origin===${JSON.stringify(origin.origin)} && !localStorage.getItem('tailfin:language')){
       localStorage.setItem('tailfin:language',JSON.stringify('en'));
@@ -235,8 +234,11 @@ try {
   await tab('hangar');
   await size(390, 844);
   await snap('phone');
-  await click('[data-airframe="sr22t"] .tf-jet-actions [aria-haspopup=dialog]');
-  await wait("!!document.querySelector('.tf-studio[data-open] .tf-primary:enabled')");
+  const openLivery = async (airframe) => {
+    await click(`[data-airframe="${airframe}"] button[aria-label="Livery studio"]`);
+    await wait("!!document.querySelector('.tf-studio[data-open] .tf-paint .tf-primary:enabled')");
+  };
+  await openLivery('sr22t');
   assert.doesNotMatch(await run("document.querySelector('.tf-paint').innerText"), /\d+\s*\/\s*24/);
   await snap('phone-livery');
   await size(1440, 700);
@@ -251,8 +253,7 @@ try {
   await snap('livery');
   await click('.tf-paint .tf-primary');
   await wait("document.querySelector('[data-airframe=sr22t] img').src.startsWith('data:image/')");
-  await click('[data-airframe="a350-1000"] .tf-jet-actions [aria-haspopup=dialog]');
-  await wait("!!document.querySelector('.tf-studio[data-open] .tf-primary:enabled')");
+  await openLivery('a350-1000');
   const marks = () =>
     run(
       "Array.from(document.querySelectorAll('.tf-studio [data-mark] .tf-mark-field input'), input => input.value)",
@@ -262,6 +263,16 @@ try {
   await click('.tf-presets button:first-child');
   assert.deepEqual(await marks(), ['TAILFIN']);
   await click('.tf-presets button:nth-child(2)');
+  assert.deepEqual(await marks(), creator);
+  await click('[data-livery="cathay-pacific"]');
+  assert.deepEqual(await marks(), creator.slice(1));
+  await click('.tf-studio [data-mark="x"] [role="switch"]');
+  assert.deepEqual(await marks(), [creator[1]]);
+  await click('.tf-inspect-views button:nth-child(2)');
+  await snap('branded-livery');
+  await click('[data-livery="midnight"]');
+  assert.deepEqual(await marks(), creator.slice(0, 2));
+  await click('.tf-studio [data-mark="x"] [role="switch"]');
   assert.deepEqual(await marks(), creator);
   await click('.tf-inspect-views button:last-child');
   await snap('tail');
@@ -334,8 +345,6 @@ try {
   await wait(
     `document.querySelector('.tf-hotspot') && window.__STAGE__.call('getMetrics').tileStats?.detailTilesLoaded > 0`,
   );
-  // A moving flight can enqueue a new batch before the last one drains.
-  // Verify the shared view at its native zoom without moving past the landmark.
   const sharedProof = await run(`(async () => {
     const stage = window.__STAGE__;
     stage.setManualLoop(true);

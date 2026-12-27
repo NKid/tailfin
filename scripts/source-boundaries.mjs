@@ -1,7 +1,6 @@
 import { strict as assert } from 'node:assert';
 import ts from 'typescript';
 
-/** Type-only edges and late imports cannot form an eager module initialization cycle. */
 export function isValueImport(node) {
   if (ts.isExportDeclaration(node)) {
     if (node.isTypeOnly) return false;
@@ -129,6 +128,23 @@ const isAdapter = (path) =>
 const solver = (path) => path.startsWith('src/simulation/') && !isAdapter(path);
 
 export function checkFlightImport(file, target) {
+  const plugin = /^src\/plugins\/builtin\/[^/]+\//.exec(file)?.[0];
+  if (plugin) {
+    assert(
+      target.startsWith(plugin) ||
+        target.startsWith('src/plugins/sdk/') ||
+        target === 'three' ||
+        target.startsWith('three/'),
+      file + ' bypasses the plugin SDK via ' + target,
+    );
+  }
+  if (target.startsWith('src/plugins/builtin/') && !plugin) {
+    assert(
+      ['src/plugins/catalog.ts', 'src/plugins/extensions.ts'].includes(file) &&
+        target.endsWith('/manifest.ts'),
+      file + ' bypasses the plugin catalog via ' + target,
+    );
+  }
   if (target.startsWith(models)) {
     assert(
       file.startsWith(models) || file === 'src/aircraft/registry.ts',
@@ -138,7 +154,6 @@ export function checkFlightImport(file, target) {
   if (file.startsWith('src/gameplay/') || solver(file)) {
     const domain = solver(file) ? solver(target) : target.startsWith('src/gameplay/');
     const data = target.startsWith('src/config/') || target === 'src/contracts.ts';
-    // An isolated flight step must run without constructing a scene or a browser.
     const math = target === 'src/engine/core/math.ts';
     assert(
       domain || data || math,

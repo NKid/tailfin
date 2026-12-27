@@ -1,4 +1,4 @@
-import { clamp } from '@engine/core/math';
+import { ease } from '@engine/core/math';
 
 export const LOAD_COUNT = 12;
 const RETENTION_RADIUS_M = 12_000;
@@ -20,11 +20,6 @@ const cleared = LAST_RELEASE + 0.5;
 export const DOOR_CLOSED = cleared + 1.94;
 export const ACTION_DURATION = DOOR_CLOSED + 0.24;
 
-export function ease(start: number, end: number, t: number) {
-  const f = clamp((t - start) / (end - start), 0, 1);
-  return f * f * f * (10 + f * (6 * f - 15));
-}
-
 export function rampTravel(t: number) {
   return ease(UNLATCH + 0.12, RAMP_OPEN, t) - ease(cleared, DOOR_CLOSED - 0.19, t);
 }
@@ -38,8 +33,6 @@ export function loadsOnBoard(t: number) {
   return LOAD_COUNT - released;
 }
 
-/** Metres remaining along the tracks. Integrating a smooth acceleration gives a
- * continuous exit velocity and preserves the spacing of each column. */
 export function distanceToLip(index: number, time: number) {
   const duration = releaseTime(index) - time;
   const acceleration = ROLLER_ACCELERATION_TIME;
@@ -64,8 +57,6 @@ export function inflation(age: number, index: number) {
   );
 }
 
-/** Integrated carry time, in seconds. Its derivative goes from one to zero as
- * the fabric fills. Never force the bundle into a fixed offset behind the plane. */
 function carry(t: number) {
   const delay = 0.515;
   const f = Math.min(t, delay) + 1.241 * Math.tanh(Math.max(0, t - delay) / 1.241);
@@ -92,7 +83,6 @@ export interface AirMass {
   readonly z: number;
 }
 
-/** Run in world metres. Position is relative to the current floating origin. */
 export class FallingLoad {
   readonly position: Coordinates = { x: 0, y: 0, z: 0 };
   private readonly velocity: Coordinates = { x: 0, y: 0, z: 0 };
@@ -114,8 +104,6 @@ export class FallingLoad {
     this.released = true;
     Object.assign(this.position, point);
     Object.assign(this.velocity, velocity);
-    // A short outward drift in the slipstream separates the two columns as
-    // the fabric catches air. Keep the release heading even if the jet turns.
     const spread = this.side * (5.63 + 0.36 * Math.cos(3.79 * this.index));
     this.wake.x = (right?.x ?? 0) * spread;
     this.wake.z = (right?.z ?? 0) * spread;

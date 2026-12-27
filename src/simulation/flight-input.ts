@@ -22,6 +22,7 @@ const NO_GAMEPAD_STATE: GamepadState = {
   dpadYaw: false,
 };
 
+const modifiers = new Set<string>(keys.shift);
 const continuous = new Set<string>([
   ...keys.left,
   ...keys.right,
@@ -43,18 +44,20 @@ export function readManualFlightAxes(
   keysDown: ReadonlySet<string>,
   gamepad?: GamepadFlightAxes | null,
 ): MotionControls {
+  const pitch = held(keysDown, keys.up) - held(keysDown, keys.down);
+  const rapidPitch =
+    pitch !== 0 &&
+    held(keysDown, keys.shift) &&
+    (keysDown.has(keys.up[0]) || keysDown.has(keys.down[0]));
   return {
+    ...(rapidPitch && { rapidPitch: true }),
     level: keysDown.has(keys.level),
     rollAxis: clamp(
       held(keysDown, keys.right) - held(keysDown, keys.left) + (gamepad?.rollAxis ?? 0),
       -1,
       1,
     ),
-    pitchAxis: clamp(
-      held(keysDown, keys.up) - held(keysDown, keys.down) + (gamepad?.pitchAxis ?? 0),
-      -1,
-      1,
-    ),
+    pitchAxis: clamp(pitch + (gamepad?.pitchAxis ?? 0), -1, 1),
     throttleAxis: clamp(
       Number(keysDown.has(keys.increase)) -
         Number(keysDown.has(keys.decrease)) +
@@ -84,15 +87,17 @@ export function bindFlightInputListeners(params: {
   isPaused: () => boolean;
   isDisposed: () => boolean;
   isControlled?: () => boolean;
-  getCameraMode: () => CameraMode;
+  getCameraMode: () => CameraMode | 'action';
   onSelectCameraMode: (mode: CameraMode) => void;
   onToggleAutopilot: () => void;
   onCycleFlaps: () => void;
   onToggleGear?: () => void;
   onAircraftAction?: () => void;
+  onWave?: () => void;
   hasRetractableGear?: () => boolean;
   onCycleCameraMode?: () => void;
   onPointerDrag: (dx: number, dy: number) => void;
+  onPointerPan?: (dx: number, dy: number) => void;
   onWheelZoom: (deltaY: number) => void;
 }): FlightInputBindings {
   const {
@@ -119,7 +124,6 @@ export function bindFlightInputListeners(params: {
   let previous: GamepadState | null = null;
   let blurred = false;
 
-  // A press and release can both arrive between two rendered frames.
   const sampleKeys = (dt: number): ReadonlySet<string> => {
     if (!acceptsInput()) return keysDown;
     if (isPaused()) {
@@ -149,17 +153,17 @@ export function bindFlightInputListeners(params: {
       isEditingOrInDialog(globalThis.document?.activeElement ?? null)
     )
       return NO_GAMEPAD_STATE;
-    // A button may have woken or connected the controller.
     if (!last || state.index !== last.index) return state;
     if (state.autopilot && !last.autopilot) onToggleAutopilot();
     if (state.flaps && !last.flaps) onCycleFlaps();
     if (state.gear && !last.gear) gearOrFlaps();
-    // Remember the raw down edge even on a diagonal so releasing yaw cannot trigger a drop.
     if (state.aircraftAction && !last.aircraftAction && !state.dpadYaw) params.onAircraftAction?.();
     if (state.views && !last.views) onCycleCameraMode?.();
     return state;
   };
   let activePointerId: number | null = null;
+  let panning = false;
+  const canPan = () => !!params.onPointerPan && getCameraMode() === 'chase';
   let lastPointerX = 0;
   let lastPointerY = 0;
 
@@ -175,17 +179,26 @@ export function bindFlightInputListeners(params: {
       return;
     }
     if (isPaused()) return;
-    if (continuous.has(code)) {
+    if (modifiers.has(code)) {
+      keysDown.add(code);
+      if (keysDown.has(keys.up[0]) || keysDown.has(keys.down[0])) pending.add(code);
+    } else if (continuous.has(code)) {
       pending.add(code);
       keysDown.add(code);
+      if (code === keys.up[0] || code === keys.down[0]) {
+        if (event.shiftKey && !held(keysDown, keys.shift)) keysDown.add(keys.shift[0]);
+        for (const shift of keys.shift) if (keysDown.has(shift)) pending.add(shift);
+      }
     } else if (code === keys.autopilot) onToggleAutopilot();
     else if (code === keys.aircraftAction) params.onAircraftAction?.();
+    else if (code === keys.wave) params.onWave?.();
     else if (code === keys.gear) gearOrFlaps();
     else if (code === keys.flaps) onCycleFlaps();
   };
 
   const onKeyUp = (event: KeyboardEvent): void => {
     keysDown.delete(event.code);
+    if (event.shiftKey === false) for (const shift of keys.shift) keysDown.delete(shift);
   };
 
   const endDrag = (): void => {
@@ -194,9 +207,7 @@ export function bindFlightInputListeners(params: {
     activePointerId = null;
     try {
       domElement.releasePointerCapture(id);
-    } catch {
-      // Focus loss and synthetic input can end capture ahead of the browser event.
-    }
+    } catch {}
   };
 
   const clear = (): void => {
@@ -207,15 +218,15 @@ export function bindFlightInputListeners(params: {
   };
 
   const onPointerDown = (event: PointerEvent): void => {
-    if (!acceptsInput() || event.button !== 0 || activePointerId !== null) return;
+    if (!acceptsInput() || activePointerId !== null) return;
+    panning = event.button === 2 && canPan();
+    if (event.button !== 0 && !panning) return;
     activePointerId = event.pointerId;
     lastPointerX = event.clientX;
     lastPointerY = event.clientY;
     try {
       domElement.setPointerCapture(event.pointerId);
-    } catch {
-      // Ignore synthetic events without pointer capture
-    }
+    } catch {}
   };
 
   const onPointerMove = (event: PointerEvent): void => {
@@ -224,11 +235,19 @@ export function bindFlightInputListeners(params: {
     const dy = event.clientY - lastPointerY;
     lastPointerX = event.clientX;
     lastPointerY = event.clientY;
-    onPointerDrag(dx, dy);
+    if (panning) {
+      if (!canPan()) return endDrag();
+      const height = Math.max(1, domElement.clientHeight);
+      params.onPointerPan?.(dx / height, dy / height);
+    } else onPointerDrag(dx, dy);
   };
 
   const onPointerUp = (event: PointerEvent): void => {
     if (event.pointerId === activePointerId) endDrag();
+  };
+
+  const onMenu = (event: MouseEvent) => {
+    if (acceptsInput() && canPan() && event.button === 2) event.preventDefault();
   };
 
   const onWheel = (event: WheelEvent): void => {
@@ -257,6 +276,7 @@ export function bindFlightInputListeners(params: {
   domElement.addEventListener('pointerup', onPointerUp);
   domElement.addEventListener('pointercancel', onPointerUp);
   domElement.addEventListener('lostpointercapture', onPointerUp);
+  domElement.addEventListener('contextmenu', onMenu);
   domElement.addEventListener('wheel', onWheel, { passive: false });
 
   return {
@@ -275,6 +295,7 @@ export function bindFlightInputListeners(params: {
       domElement.removeEventListener('pointerup', onPointerUp);
       domElement.removeEventListener('pointercancel', onPointerUp);
       domElement.removeEventListener('lostpointercapture', onPointerUp);
+      domElement.removeEventListener('contextmenu', onMenu);
       domElement.removeEventListener('wheel', onWheel);
     },
   };

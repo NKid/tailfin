@@ -4,7 +4,7 @@ import { isRecord } from '../records';
 import { storageCatalog } from './catalog';
 import { estimatedBytes, forget } from './json-slot';
 import { preferences } from './preferences';
-import { albumTransaction } from './album';
+import { albumImageSize, albumTransaction } from './album';
 import { mapCache } from './tiles';
 
 export interface Usage {
@@ -13,8 +13,11 @@ export interface Usage {
 }
 
 export function preferenceUsage() {
-  const { recent, finish, ...standard } = storageCatalog.settings;
-  const slots = [...Object.values(standard), ...(Object.keys(FLEET) as AircraftId[]).map(finish)];
+  const { recent, finish, rider, ...standard } = storageCatalog.settings;
+  const slots = [
+    ...Object.values(standard),
+    ...(Object.keys(FLEET) as AircraftId[]).flatMap((id) => [finish(id), rider(id)]),
+  ];
   return {
     settings: estimatedBytes(slots),
     recent: estimatedBytes([recent]),
@@ -26,18 +29,18 @@ async function albumUsage(signal: AbortSignal): Promise<Usage | null> {
   const result = { count: 0, bytes: 0 };
   try {
     await albumTransaction(false, (photos, originals) => {
-      // A cursor keeps only one record live per store. Image bytes are never decoded.
       function scan(store: IDBObjectStore) {
         const request = store.openCursor();
         request.addEventListener('success', () => {
           const cursor = request.result;
           if (!cursor || signal.aborted) return;
           const value: unknown = cursor.value;
-          if (value instanceof Blob) {
-            result.bytes += value.size;
+          const size = albumImageSize(value);
+          if (size !== undefined) {
+            result.bytes += size;
             result.count++;
-          } else if (isRecord(value) && value['thumbnail'] instanceof Blob) {
-            result.bytes += value['thumbnail'].size;
+          } else if (isRecord(value)) {
+            result.bytes += albumImageSize(value['thumbnail']) ?? 0;
           }
           cursor.continue();
         });

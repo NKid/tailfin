@@ -1,4 +1,5 @@
 import type { ThreeWebGPUContext } from '@engine/three/ThreeWebGPUViewport';
+import { defocus, farField } from '@/camera/depth-of-field';
 import type { AtmosphereCloudsHandle } from '@/contracts';
 import * as THREE from 'three/webgpu';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
@@ -12,6 +13,7 @@ import {
   renderOutput,
   screenSize,
   screenUV,
+  uniform,
   vec2,
   vec4,
 } from 'three/tsl';
@@ -20,15 +22,11 @@ export function createFlightPipeline(ctx: ThreeWebGPUContext, atmosphere: Atmosp
   const { renderer, scene, camera, disposables } = ctx;
   const renderPipeline = new THREE.RenderPipeline(renderer);
   const scenePass = pass(scene, camera);
-  const cloudComposite = atmosphere.createVolumetricCloudCompositeNode(
-    scenePass.getTextureNode('output'),
-    scenePass.getTextureNode('depth'),
-    camera,
-  );
+  const sceneColor = scenePass.getTextureNode('output');
+  const depth = scenePass.getTextureNode('depth');
+  const cloudComposite = atmosphere.createVolumetricCloudCompositeNode(sceneColor, depth, camera);
   const cloudTex = convertToTexture(cloudComposite);
   const bloomPass = bloom(cloudTex, 0.14, 0.4, 1.55);
-  // Depth-gated cloud compositing happens after MSAA. Only smooth airframe
-  // edges here so the map, instrument text and ground retain their resolution.
   renderPipeline.outputColorTransform = false;
   const output = renderOutput(
     vec4(cloudTex.rgb.add(bloomPass.rgb), 1),
@@ -42,10 +40,9 @@ export function createFlightPipeline(ctx: ThreeWebGPUContext, atmosphere: Atmosp
     max(mask(-0.8, -0.8), mask(0.8, -0.8)),
     max(mask(-0.8, 0.8), mask(0.8, 0.8)),
   );
-  renderPipeline.outputNode = vec4(
-    mix(display.rgb, antialiased.rgb, max(display.a, silhouette)),
-    1,
-  );
+  const lens = uniform(new THREE.Vector2());
+  const sharp = mix(display.rgb, antialiased.rgb, max(display.a, silhouette));
+  renderPipeline.outputNode = vec4(farField(sharp, display, depth, sceneColor.a, lens), 1);
 
   disposables.add(() => {
     display.dispose();
@@ -55,8 +52,6 @@ export function createFlightPipeline(ctx: ThreeWebGPUContext, atmosphere: Atmosp
     renderPipeline.dispose();
   });
 
-  // Match the live sample count, lights and depth format while compiling
-  // transient materials, without presenting the preparation frame.
   function drawOffscreen() {
     const target = renderer.getRenderTarget();
     try {
@@ -66,5 +61,11 @@ export function createFlightPipeline(ctx: ThreeWebGPUContext, atmosphere: Atmosp
       renderer.setRenderTarget(target);
     }
   }
-  return { drawOffscreen, render: () => renderPipeline.render() };
+  return {
+    drawOffscreen,
+    render: () => renderPipeline.render(),
+    setAperture(fStop?: number) {
+      defocus(camera, fStop, lens.value);
+    },
+  };
 }

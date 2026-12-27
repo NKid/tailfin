@@ -1,5 +1,8 @@
 import { APP_KEYS, keycap } from '@/config/flight-controls';
-import { aircraftName } from '@/config/fleet.catalog';
+import { flightInstruments } from './flight-instruments';
+import { aircraftName, motionFor } from '@/config/fleet.catalog';
+import { supportsAdvancedHandling } from '@/config/flight-profiles';
+import { throttleLever } from '@/simulation/propulsion';
 import { useUi } from '@/i18n/LanguageProvider';
 import { FlightToast, type FlightNotice } from './FlightToast';
 import { useFlightContext } from '@engine/core/FlightContext';
@@ -30,6 +33,7 @@ import './hub.css';
 import './menu/menu.css';
 import './atlas/atlas.css';
 import './menu/panels.css';
+import './hangar/hangar.css';
 
 export function LoadingFlight() {
   const { t, format } = useUi();
@@ -40,7 +44,7 @@ export function LoadingFlight() {
     <div className="tf-ui tf-loading">
       <Brand />
       <progress aria-label={t('app.prepare')} value={progress} max={1} />
-      <span>
+      <span className="tf-loading-status">
         {t('app.prepare')}　{format.percent(progress)}
       </span>
     </div>
@@ -49,6 +53,10 @@ export function LoadingFlight() {
 
 function Instruments({ params, telemetry: f }: OptionProps) {
   const { t, format } = useUi();
+  const profile = motionFor(params.aircraft);
+  const display = flightInstruments(profile, format.number);
+  const manualAdvanced =
+    params.handling === 'advanced' && !params.autopilot && supportsAdvancedHandling(profile);
   return (
     <aside aria-label={t('hud.title')} className="tf-hud">
       <div>
@@ -56,10 +64,10 @@ function Instruments({ params, telemetry: f }: OptionProps) {
         <small>{aircraftName(params.aircraft).toUpperCase()}</small>
       </div>
       <div>
-        <small title={t('flight.speed')} aria-label={t('flight.speed')}>
-          TAS
+        <small title={t(display.speedTitle)} aria-label={t(display.speedTitle)}>
+          {display.speedLabel}
         </small>
-        <span>{Math.round(f.tasKt)} kt</span>
+        <span>{display.speed(f.tasKt)}</span>
       </div>
       <div>
         <small title={t('flight.heading')} aria-label={t('flight.heading')}>
@@ -71,16 +79,28 @@ function Instruments({ params, telemetry: f }: OptionProps) {
         <small title={t('flight.altitude')} aria-label={t('flight.altitude')}>
           ALT
         </small>
-        <span>{format.number(Math.round(f.posY))} m</span>
+        <span>{display.altitude(f.posY)}</span>
       </div>
       <div>
         <small title={t('flight.vertical')} aria-label={t('flight.vertical')}>
           V/S
         </small>
-        <span>{format.number(Math.round(f.vsiFpm / 10) * 10 || 0)} fpm</span>
+        <span>{display.verticalSpeed(f.vsiFpm)}</span>
       </div>
+      {manualAdvanced && (
+        <div>
+          <small title={t('flight.throttle')} aria-label={t('flight.throttle')}>
+            THR
+          </small>
+          <span>{format.percent(throttleLever(f.throttle))}</span>
+        </div>
+      )}
       <span className="tf-pill">
-        {f.msaActive ? t('hud.terrain') : params.autopilot ? 'AP' : t('flight.manual')}
+        {!manualAdvanced && f.msaActive
+          ? t('hud.terrain')
+          : params.autopilot
+            ? 'AP'
+            : t('flight.manual')}
       </span>
     </aside>
   );
@@ -184,7 +204,9 @@ export function FlightHub(props: HubProps) {
     if (next) setPage(next);
     chrome?.setControlsOpen(true);
   }
-  const note = toast && <FlightToast event={toast} />;
+  const note = toast && (open || !nav.isNavigating || toast.type !== 'navigation') && (
+    <FlightToast event={toast} aircraft={params.aircraft} />
+  );
   return (
     <div className="tf-ui">
       {!open && (

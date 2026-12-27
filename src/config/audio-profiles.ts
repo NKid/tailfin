@@ -8,13 +8,11 @@ export const RECORDINGS = {
 export const AUDIO_CREDITS = 'audio/audio-credits.txt';
 
 export interface TurbofanLayout {
-  /** Signed engine positions across the wing, relative to the centreline. */
   readonly stationsM: readonly [number, ...number[]];
   readonly blades: number;
   readonly gain: number;
 }
 
-/** Independent layer gains let a vehicle opt out of engines and cabin recordings. */
 export interface AudioProfile {
   readonly pistonGain: number;
   readonly turbofans: TurbofanLayout | null;
@@ -40,7 +38,7 @@ export const PISTON_AUDIO: AudioProfile = {
 
 export const TURBOFAN_AUDIO: AudioProfile = {
   pistonGain: 0,
-  turbofans: { stationsM: [-9.62, 9.62], blades: 22, gain: 1 },
+  turbofans: { stationsM: [-10.5, 10.5], blades: 22, gain: 1 },
   cabinGain: 1,
   flapMotor: true,
   cabinCutoffHz: 920,

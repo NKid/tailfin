@@ -1,6 +1,5 @@
 import { LIGHT_CRUISE } from '@/config/flight-profiles';
 import { computeThrottleForTas } from '@/simulation/propulsion';
-import { CRUISE_ALTITUDE_METERS, CRUISE_ISA_OAT_C, METERS_TO_FEET } from '@/config/constants';
 import { GRAND_TOUR_WAYPOINTS, REAL_EARTH_REGIONS, REGION_SPAWNS } from '@/config/regions.catalog';
 import {
   clamp,
@@ -55,13 +54,13 @@ describe('Cirrus SR22T ISA atmosphere & flight math', () => {
     expect(sea.oatC).toBeCloseTo(15.0, 6);
 
     const fiveKm = sampleIsaAtmosphere(5000);
-    const expectedOat5k = 15 - (5000 * METERS_TO_FEET * 1.98) / 1000;
+    const expectedOat5k = -17.5;
     expect(fiveKm.oatC).toBeCloseTo(expectedOat5k, 6);
     expect(fiveKm.sigma).toBeGreaterThan(0.5);
     expect(fiveKm.sigma).toBeLessThan(0.7);
 
-    const cruise = sampleIsaAtmosphere(CRUISE_ALTITUDE_METERS);
-    expect(cruise.oatC).toBe(CRUISE_ISA_OAT_C);
+    const cruise = sampleIsaAtmosphere(12000);
+    expect(cruise.oatC).toBeCloseTo(-56.5, 6);
     expect(cruise.sigma).toBeGreaterThan(0.2);
     expect(cruise.sigma).toBeLessThan(0.32);
   });
@@ -73,7 +72,7 @@ describe('Cirrus SR22T ISA atmosphere & flight math', () => {
 
     expect(below.sigma).toBeCloseTo(at.sigma, 4);
     expect(above.sigma).toBeCloseTo(at.sigma, 4);
-    expect(above.oatC).toBe(CRUISE_ISA_OAT_C);
+    expect(above.oatC).toBeCloseTo(-56.5, 6);
 
     let prevSigma = Number.POSITIVE_INFINITY;
     for (let alt = 0; alt <= 20_000; alt += 1000) {
@@ -163,7 +162,6 @@ describe('Cirrus SR22T ISA atmosphere & flight math', () => {
     expect(waypointIndexForRegion('sf-bay')).toBe(4);
     expect(waypointIndexForRegion('open-ocean')).toBe(4);
 
-    // Standing right on waypoint 0 (< 1800 m) excludes it so autopilot picks a different leg.
     const wp0 = GRAND_TOUR_WAYPOINTS[0]!;
     const nextIdx = selectNearestTourWaypoint(wp0.x, wp0.z, 0);
     expect(nextIdx).not.toBe(0);
@@ -171,7 +169,7 @@ describe('Cirrus SR22T ISA atmosphere & flight math', () => {
     expect(nextIdx).toBeLessThan(GRAND_TOUR_WAYPOINTS.length);
 
     const telemetry = createInitialTelemetry('swiss-alps', 0.78);
-    const { sigma, oatC } = sampleIsaAtmosphere(CRUISE_ALTITUDE_METERS);
+    const { sigma, oatC } = sampleIsaAtmosphere(LIGHT_CRUISE.envelope.cruiseM);
     expect(telemetry.iasKt).toBeCloseTo(LIGHT_CRUISE.cruiseKt * Math.sqrt(sigma), 8);
     expect(telemetry.tasKt).toBe(LIGHT_CRUISE.cruiseKt);
     expect(telemetry.oatC).toBe(oatC);
@@ -261,7 +259,6 @@ describe('Cirrus geographic & Web Mercator tile math', () => {
       expect(rg).toBeLessThanOrEqual(1);
     }
 
-    // hash21CPU wraps integer cell coordinates with period 512.
     expect(hash21CPU(17, 42)).toBeCloseTo(hash21CPU(17 + 512, 42 - 512), 12);
   });
 

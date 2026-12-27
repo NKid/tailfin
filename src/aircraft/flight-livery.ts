@@ -1,6 +1,7 @@
 import { createPaint } from '@engine/three/canvas-texture';
-import { LIVERIES, type AircraftFinish } from '@/config/liveries.catalog';
-import { sameFinish } from './finish';
+import type { Vehicle } from '@/plugins/sdk';
+import { LIVERIES, type AircraftFinish, type VehicleFinish } from '@/config/liveries.catalog';
+import { paintFinish, sameFinish } from './finish';
 import type { DisposableBag } from '@engine/core/disposable';
 import * as THREE from 'three/webgpu';
 import { isMesh } from './mesh';
@@ -19,13 +20,21 @@ export interface PaintRig {
   accents?: ReadonlyMap<string, 'base' | 'foil'>;
 }
 
-/** Allocate paint layers once per airframe. A preview borrows geometry and owns only its finishes. */
 export function bindPaint(
   root: THREE.Object3D,
-  rig: PaintRig,
+  rig: PaintRig | NonNullable<Vehicle['bindLivery']>,
   bag: DisposableBag,
   preview = false,
 ) {
+  if (typeof rig === 'function') {
+    const apply = rig(root, bag, preview);
+    let previous: string | undefined;
+    return ({ livery }: VehicleFinish) => {
+      if (livery === previous) return;
+      apply(livery);
+      previous = livery;
+    };
+  }
   const parts = new Map<string, ReturnType<typeof createPaint>>();
   const materials = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
   const accents = new Map<THREE.MeshStandardMaterial, 'base' | 'foil'>();
@@ -48,7 +57,14 @@ export function bindPaint(
         layer.texture.flipY = part.flipY ?? false;
         parts.set(source.name, layer);
       }
-      material.map = layer.texture;
+      const original = material.map;
+      const { texture } = layer;
+      material.map = texture;
+      if (!preview) {
+        bag.add(() => {
+          if (material.map === texture) material.map = original;
+        });
+      }
       material.color.set(0xffffff);
       material.needsUpdate = true;
     }
@@ -59,7 +75,9 @@ export function bindPaint(
     obj.material = Array.isArray(obj.material) ? obj.material.map(bind) : bind(obj.material);
   });
   let previous: AircraftFinish | undefined;
-  return (finish: AircraftFinish) => {
+  return (value: VehicleFinish) => {
+    if (!('airline' in value)) throw new Error('Missing aircraft markings');
+    const finish = paintFinish(value);
     if (previous && sameFinish(previous, finish)) return;
     for (const [name, layer] of parts) {
       const { draw, field } = rig.surfaces.get(name)!;

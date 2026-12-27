@@ -1,3 +1,4 @@
+import { cockpitSeat } from '../../cockpit-seat';
 import type { DisposableBag } from '@engine/core/disposable';
 import * as THREE from 'three/webgpu';
 import { createG1000Avionics } from '@/avionics/g1000-system';
@@ -112,20 +113,18 @@ export async function assemble(context: AssemblyContext<'sr22t'>): Promise<Airfr
     bag,
   );
   if (!cockpit) {
-    // Keep startup responsive from exterior cameras. The neutral atlas remains usable offline.
     void loadCockpit()
       .then((maps) => {
         if (!bag.isDisposed) materials.cockpitAtlas.update(...maps);
       })
-      .catch(() => {
-        // An optional cockpit map can fail independently of the exterior model.
-      });
+      .catch(() => {});
   }
   prepareCirrusWings(root, bag);
   root.add(instrumentFaces);
   materials.displays.push(instrumentFaces.material);
   return {
     root,
+    seat: cockpitSeat(root, 'cirrus'),
     exterior: root,
     rig: cirrusRig(fuselageColor.image as CanvasImageSource, card.model),
     preparePreview,

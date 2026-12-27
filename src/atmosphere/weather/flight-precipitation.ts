@@ -33,8 +33,6 @@ export function createFlightPrecipitation(
   const _rainScroll = new THREE.Vector3();
 
   function shiftOrigin(shiftX: number, shiftZ: number) {
-    // The rain and vapour particles use periodic boxes of different sizes.
-    // Wrap their shared origin at common multiples without moving either grid.
     const particles = uniforms.uParticleOrigin.value;
     particles.set(
       (particles.x + shiftX) % (RAIN_BOX_XZ * VAPOR_BOX_X),
@@ -54,7 +52,8 @@ export function createFlightPrecipitation(
     curWindSpeedZ: number,
     weatherChangedJump: boolean,
   ) {
-    const isCockpit = cockpitView(input.aircraft, input.cameraMode) !== null;
+    const seat = cockpitView(input.aircraft, input.cameraMode);
+    const isCockpit = seat !== null;
     const localInCloudSmooth = uniforms.uLocalInCloud.value;
     const cloudsActive = uniforms.uCloudsEnabled.value > 0.5;
     const isImcStorm = cloudsActive && input.weather === 'imc-storm';
@@ -112,7 +111,7 @@ export function createFlightPrecipitation(
 
     uniforms.uCockpitRainStrength.value = windshieldRain.update({
       dt,
-      isCockpit,
+      isCockpit: isCockpit && !seat.open,
       weatherFxVisible: input.weatherFxVisible,
       rainIntensity: curRainIntensity,
       localInCloud: localInCloudSmooth,
